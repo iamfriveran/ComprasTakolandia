@@ -1,7 +1,7 @@
 // =====================================================
 //  COMPRAFÁCIL · Compras Takolandia
 // =====================================================
-import * as A from './almacen.js';
+import * as A from './almacen.js?v=20260928';
 
 const datos = A.datos;
 
@@ -109,6 +109,7 @@ function pedir(catNombre, prod, cantidad, extra = {}) {
     e.pedidos = e.pedidos || {};
     if (extra.pendiente) e.pendiente = true;
     if (extra.unidad && !e.unidad) e.unidad = extra.unidad;
+    if (!e.unidad) e.unidad = unidadesConPrecio(catNombre, nombre)[0] || '';
     const s = A.sesionActual() || {};
     e.pedidos[A.miClave()] = { cantidad, nombre: s.nombre || '', area: s.area || '', fecha: Date.now() };
     A.guardarPedido(catNombre, nombre, A.miClave());
@@ -120,6 +121,58 @@ function quitarMiPedido(catNombre, prod) {
     delete e.pedidos[A.miClave()];
     A.guardarPedido(catNombre, prod, A.miClave());
 }
+// ----- Precios (varios por producto: uno por cada unidad) -----
+const dinero = n => '$' + (Math.round((Number(n) || 0) * 100) / 100).toFixed(2);
+const leerNumero = t => {
+    const v = parseFloat(String(t || '').replace(',', '.').replace(/[^0-9.]/g, ''));
+    return isFinite(v) ? v : NaN;
+};
+const preciosDe = (cat, prod) => (datos.precios[cat] || {})[prod] || {};
+const unidadesConPrecio = (cat, prod) => {
+    const p = preciosDe(cat, prod);
+    return Object.keys(p).filter(u => p[u] && Number(p[u].precio) > 0);
+};
+// Costo de un producto de la lista según su unidad y la cantidad total pedida
+function costoDe(catNombre, it) {
+    const p = preciosDe(catNombre, it.nombre);
+    const unidades = unidadesConPrecio(catNombre, it.nombre);
+    if (!unidades.length) return { estado: 'sin-precio', unidades };
+    if (!it.unidad) return { estado: 'sin-unidad', unidades };
+    const v = p[it.unidad];
+    if (!v || !(Number(v.precio) > 0)) return { estado: 'otra-unidad', unidades };
+    const precio = Number(v.precio);
+    return { estado: 'ok', precio, subtotal: Math.round(it.total * precio * 100) / 100, unidades };
+}
+function totalesCategoria(catNombre) {
+    let total = 0, sin = 0;
+    itemsDe(catNombre).forEach(it => {
+        const c = costoDe(catNombre, it);
+        if (c.estado === 'ok') total += c.subtotal; else sin++;
+    });
+    return { total: Math.round(total * 100) / 100, sin };
+}
+function totalGeneral() {
+    let total = 0, sin = 0;
+    const porCategoria = {};
+    (datos.catalogo || []).forEach(cat => {
+        const t = totalesCategoria(cat.nombre);
+        if (t.total) porCategoria[cat.nombre] = t.total;
+        total += t.total; sin += t.sin;
+    });
+    return { total: Math.round(total * 100) / 100, sin, porCategoria };
+}
+// Guarda (o borra, si el valor está vacío) el precio de un producto para una unidad
+function fijarPrecio(catNombre, prod, unidad, valor) {
+    if (!A.esAdmin() || !unidad) return false;
+    const v = leerNumero(valor);
+    const cat = datos.precios[catNombre] || (datos.precios[catNombre] = {});
+    const p = cat[prod] || (cat[prod] = {});
+    if (String(valor).trim() === '' || !(v > 0)) delete p[unidad];
+    else p[unidad] = { precio: Math.round(v * 100) / 100, fecha: Date.now(), por: A.nombreUsuario() };
+    A.guardarPrecio(catNombre, prod, unidad);
+    return true;
+}
+
 // Quita el producto completo (todos los pedidos). Lo usa el administrador.
 function quitarDeLaLista(catNombre, prod) {
     const mapa = datos.lista[catNombre] || {};
@@ -145,7 +198,8 @@ function hace(ms) {
 
 // ----- ESTADO DE LA PANTALLA -----
 let modo = ['inventario', 'admin'].includes(leerLocal('comprafacil-modo')) ? leerLocal('comprafacil-modo') : 'compras';
-const editando = new Set();                       // categorías con el panel ⚙️ abierto
+const editando = new Set();
+const editandoPrecios = { todos: false, uno: new Set() };   // editores de precio abiertos (admin)                       // categorías con el panel ⚙️ abierto
 const borrador = { nombre: '', emoji: EMOJIS[0] }; // tarjeta "Nueva categoría"
 const borradorUsuario = { nombre: '', telefono: '', area: 'Cocina' }; // formulario de usuarios (admin)
 let renderPendiente = false;
@@ -211,6 +265,8 @@ function render() {
 
     const cont = $('contenedor-categorias');
     cont.innerHTML = '';
+    $('btnPreciosTodos').classList.toggle('oculto', !admin || modo !== 'inventario');
+    $('btnPreciosTodos').textContent = editandoPrecios.todos ? '✔ Terminar de editar precios' : '💲 Editar precios de todos';
     if (modo === 'admin') {
         cont.appendChild(tarjetaSolicitudes());
         cont.appendChild(tarjetaUsuarios());
@@ -234,10 +290,14 @@ function encabezado(cat, conEditar) {
     const der = el('div', 'cat-derecha');
     if (modo === 'compras') {
         const n = itemsDe(cat.nombre).length;
+        const t = totalesCategoria(cat.nombre);
+        if (t.total) der.appendChild(el('span', 'badge dinero', dinero(t.total)));
         der.appendChild(el('span', 'badge' + (n ? ' activo' : ''), n));
     } else {
         const agotados = cat.productos.filter(p => esAgotado((stockDe(cat.nombre, p) || {}).hay)).length;
         if (agotados) der.appendChild(el('span', 'badge agotado', `${agotados} agotado${agotados > 1 ? 's' : ''}`));
+        const sinPrecio = cat.productos.filter(p => !unidadesConPrecio(cat.nombre, p).length).length;
+        if (A.esAdmin() && sinPrecio) der.appendChild(el('span', 'badge sin-precio', `${sinPrecio} sin $`));
     }
     if (conEditar && A.esAdmin()) {
         const b = boton('btn-icono' + (editando.has(cat.nombre) ? ' activo' : ''), '⚙️', () => {
@@ -449,8 +509,10 @@ function filaCompra(cat, it) {
     campoU.appendChild(el('span', '', 'Unidad'));
     const u = el('select', 'unidad');
     u.dataset.foco = 'u|' + cat.nombre + '|' + it.nombre;
-    (UNIDADES.includes(it.unidad) ? UNIDADES : [...UNIDADES, it.unidad])
-        .forEach(x => u.appendChild(new Option(x || '—', x)));
+    const conPrecio = unidadesConPrecio(cat.nombre, it.nombre);
+    const pr = preciosDe(cat.nombre, it.nombre);
+    [...new Set(['', ...conPrecio, ...UNIDADES, it.unidad || ''])]
+        .forEach(x => u.appendChild(new Option(x ? (pr[x] && pr[x].precio > 0 ? `${x} · ${dinero(pr[x].precio)}` : x) : '—', x)));
     u.value = it.unidad || '';
     u.onchange = () => {
         const e = datos.lista[cat.nombre][it.nombre];
@@ -473,6 +535,22 @@ function filaCompra(cat, it) {
         quien.appendChild(el('span', 'quien total', `Total: ${formatear(it.total)}${it.unidad ? ' ' + it.unidad : ''}`));
     }
     li.appendChild(quien);
+
+    // Costo según el precio de esa unidad
+    const c = costoDe(cat.nombre, it);
+    const costo = el('div', 'item-costo ' + c.estado);
+    if (c.estado === 'ok') {
+        costo.append(`💲 ${formatear(it.total)} ${it.unidad} × ${dinero(c.precio)} = `);
+        costo.appendChild(el('b', '', dinero(c.subtotal)));
+    } else if (c.estado === 'sin-precio') {
+        costo.textContent = '💲 Sin precio' + (A.esAdmin() ? ' · agrégalo en 📦 Inventario' : '');
+    } else if (c.estado === 'sin-unidad') {
+        costo.textContent = `⚠️ Elige la unidad para calcular (${c.unidades.join(', ')})`;
+    } else {
+        costo.textContent = `⚠️ No hay precio por ${it.unidad}. Hay: ` +
+            c.unidades.map(x => `${x} ${dinero(preciosDe(cat.nombre, it.nombre)[x].precio)}`).join(', ');
+    }
+    li.appendChild(costo);
     return li;
 }
 
@@ -516,10 +594,72 @@ function tarjetaInventario(cat) {
         if (item && !mio) b.title = 'Pedido por ' + item.pedidos.map(x => x.nombre).join(', ');
         b.dataset.foco = 'bl|' + cat.nombre + '|' + p;
         li.appendChild(b);
+
+        // Precios por unidad
+        const pr = preciosDe(cat.nombre, p);
+        const unidades = unidadesConPrecio(cat.nombre, p);
+        const fila = el('div', 'inv-precios');
+        unidades.forEach(x => fila.appendChild(el('span', 'chip-precio', `${x} ${dinero(pr[x].precio)}`)));
+        if (!unidades.length) fila.appendChild(el('span', 'chip-precio vacio', 'sin precio'));
+        if (A.esAdmin()) {
+            const clave = cat.nombre + '|' + p;
+            const abierto = editandoPrecios.todos || editandoPrecios.uno.has(clave);
+            const bp = boton('btn-precio' + (abierto ? ' activo' : ''), unidades.length ? '💲 Editar' : '💲 Poner precio', () => {
+                editandoPrecios.uno.has(clave) ? editandoPrecios.uno.delete(clave) : editandoPrecios.uno.add(clave);
+                render();
+            });
+            fila.appendChild(bp);
+            li.appendChild(fila);
+            if (abierto) li.appendChild(editorPrecios(cat, p, item));
+        } else li.appendChild(fila);
         ul.appendChild(li);
     });
     card.appendChild(ul);
     return card;
+}
+
+// Editor de precios de un producto (solo administrador)
+function editorPrecios(cat, p, item) {
+    const box = el('div', 'editor-precios');
+    const pr = preciosDe(cat.nombre, p);
+    unidadesConPrecio(cat.nombre, p).forEach(u => {
+        const fila = el('div', 'fila-precio');
+        fila.appendChild(el('span', 'fila-precio-u', 'por ' + u));
+        const inp = el('input', 'input-precio');
+        inp.type = 'text'; inp.inputMode = 'decimal'; inp.placeholder = '0.00';
+        inp.value = Number(pr[u].precio).toFixed(2);
+        inp.dataset.foco = `pr|${cat.nombre}|${p}|${u}`;
+        inp.setAttribute('aria-label', `Precio de ${p} por ${u}`);
+        inp.onchange = () => { fijarPrecio(cat.nombre, p, u, inp.value); pedirRender(); };
+        inp.onkeydown = e => { if (e.key === 'Enter') inp.blur(); };
+        fila.append(el('span', 'signo', '$'), inp);
+        const x = boton('btn-rechazar', '✕', null, `Quitar precio por ${u}`);
+        x.onclick = () => { fijarPrecio(cat.nombre, p, u, ''); render(); };
+        fila.appendChild(x);
+        box.appendChild(fila);
+    });
+    // Nuevo precio para otra unidad
+    const nueva = el('div', 'fila-precio nueva');
+    const sel = el('select', 'unidad');
+    sel.setAttribute('aria-label', 'Unidad del nuevo precio');
+    const usadas = new Set(unidadesConPrecio(cat.nombre, p));
+    UNIDADES.filter(u => u && !usadas.has(u)).forEach(u => sel.appendChild(new Option('por ' + u, u)));
+    const sugerida = item && item.unidad && !usadas.has(item.unidad) ? item.unidad : (usadas.has('unid') ? '' : 'unid');
+    if (sugerida) sel.value = sugerida;
+    const inp = el('input', 'input-precio');
+    inp.type = 'text'; inp.inputMode = 'decimal'; inp.placeholder = '0.00';
+    inp.dataset.foco = `prn|${cat.nombre}|${p}`;
+    inp.setAttribute('aria-label', `Nuevo precio de ${p}`);
+    const guardar = () => {
+        if (!(leerNumero(inp.value) > 0)) { aviso('Escribe el precio, ej. 1.25'); inp.focus(); return; }
+        fijarPrecio(cat.nombre, p, sel.value, inp.value);
+        aviso(`💲 ${p}: ${dinero(leerNumero(inp.value))} por ${sel.value}`);
+        render();
+    };
+    inp.onkeydown = e => { if (e.key === 'Enter') guardar(); };
+    nueva.append(sel, el('span', 'signo', '$'), inp, boton('btn-mini', 'Guardar', guardar));
+    box.appendChild(nueva);
+    return box;
 }
 
 // ===== Editar catálogo =====
@@ -647,7 +787,7 @@ function tarjetaHistorial() {
         const li = el('li', 'fila-admin');
         const info = el('div', 'fila-admin-info');
         info.appendChild(el('span', 'fila-admin-titulo', `🧾 ${fechaCorta(h.fecha)}`));
-        info.appendChild(el('small', 'inv-meta', `${h.total || 0} productos · cerrada por ${h.por || '—'}`));
+        info.appendChild(el('small', 'inv-meta', `${h.total || 0} productos${h.gasto ? ' · ' + dinero(h.gasto) : ''} · cerrada por ${h.por || '—'}`));
         li.appendChild(info);
         li.appendChild(boton('btn-secondary btn-ver', 'Ver', () => {
             $('modal-titulo').textContent = '🧾 ' + fechaCorta(h.fecha);
@@ -823,8 +963,10 @@ function quitarDelCatalogo(cat, nombre) {
     quitarDeLaLista(cat.nombre, nombre);
     if (datos.stock[cat.nombre]) delete datos.stock[cat.nombre][nombre];
     if (esBase(cat.nombre, nombre)) (datos.eliminados = datos.eliminados || []).push(cat.nombre + '|' + nombre);
+    if (datos.precios[cat.nombre]) delete datos.precios[cat.nombre][nombre];
     A.guardarCatalogo();
     A.guardarStock(cat.nombre, nombre);
+    A.borrarPrecios(cat.nombre, nombre);
     render();
     aviso(`${nombre} quitado del catálogo`);
 }
@@ -863,8 +1005,10 @@ function eliminarCategoria(cat) {
     editando.delete(cat.nombre);
     if (CATEGORIAS_BASE[cat.nombre]) (datos.eliminados = datos.eliminados || []).push(cat.nombre + '|');
     A.guardarCatalogo();
+    delete datos.precios[cat.nombre];
     A.borrarListaCategoria(cat.nombre);
     A.borrarStockCategoria(cat.nombre);
+    A.borrarPrecios(cat.nombre);
     render();
     aviso(`${cat.nombre} eliminada`);
 }
@@ -909,6 +1053,9 @@ function actualizarResumen() {
     $('total-mios').textContent = mios;
     $('total-personalizados').textContent = pend;
     $('total-agotados').textContent = agotados;
+    const g = totalGeneral();
+    $('total-dinero').textContent = dinero(g.total);
+    $('resumen-sinprecio').textContent = g.sin ? `(${g.sin} producto${g.sin > 1 ? 's' : ''} sin precio)` : '';
     $('resumen-areas').textContent = Object.keys(porArea).length
         ? 'Por área: ' + Object.entries(porArea).map(([a, n]) => `${iconoArea(a)} ${a} ${n}`).join(' · ') : '';
     $('resumen-inicio').textContent = datos.listaInicio
@@ -931,7 +1078,9 @@ function textoLista() {
         t += `\n${cat.emoji} *${cat.nombre.toUpperCase()}*\n`;
         items.forEach(i => {
             const s = stockDe(cat.nombre, i.nombre);
+            const c = costoDe(cat.nombre, i);
             let linea = `• ${i.nombre}${i.pendiente ? ' (nuevo)' : ''} — ${formatear(i.total)}${i.unidad ? ' ' + i.unidad : ''}`;
+            if (c.estado === 'ok') linea += ` × ${dinero(c.precio)} = ${dinero(c.subtotal)}`;
             if (s) linea += ` (hay: ${s.hay})`;
             linea += i.pedidos.length > 1
                 ? ` · ${i.pedidos.map(p => `${p.nombre || '?'} ${formatear(Number(p.cantidad))}`).join(', ')}`
@@ -939,8 +1088,13 @@ function textoLista() {
             t += linea + '\n';
             total++;
         });
+        const tc = totalesCategoria(cat.nombre);
+        if (tc.total) t += `   _Subtotal ${cat.nombre}: ${dinero(tc.total)}_\n`;
     });
+    const g = totalGeneral();
     t += `\n✅ Total: ${total} productos`;
+    if (g.total) t += `\n💰 *Total estimado: ${dinero(g.total)}*`;
+    if (g.total && g.sin) t += ` (${g.sin} sin precio)`;
     return total ? t : '';
 }
 
@@ -985,6 +1139,11 @@ function cambiarModo(m) {
 $('tabCompras').onclick = () => cambiarModo('compras');
 $('tabInventario').onclick = () => cambiarModo('inventario');
 $('tabAdmin').onclick = () => cambiarModo('admin');
+$('btnPreciosTodos').onclick = () => {
+    editandoPrecios.todos = !editandoPrecios.todos;
+    if (!editandoPrecios.todos) editandoPrecios.uno.clear();
+    render();
+};
 
 $('btnVerLista').onclick = () => {
     const t = textoONada(); if (!t) return;
@@ -1068,9 +1227,67 @@ const cerrarModalSemana = () => $('modalSemana').classList.add('oculto');
 $('btnCerrarSemana').onclick = () => {
     const t = textoLista();
     if (!t) { aviso('La lista está vacía'); return; }
-    $('semana-texto').textContent = t;
+    pintarSemana();
     $('modalSemana').classList.remove('oculto');
 };
+
+// Lista final con precios editables: corrige lo que realmente pagaste
+function pintarSemana() {
+    const cont = $('semana-detalle');
+    cont.innerHTML = '';
+    (datos.catalogo || []).forEach(cat => {
+        const items = itemsDe(cat.nombre);
+        if (!items.length) return;
+        const sec = el('div', 'sem-cat');
+        const h = el('div', 'sem-cat-titulo');
+        h.appendChild(el('span', '', `${cat.emoji} ${cat.nombre}`));
+        const sub = el('span', 'sem-cat-total');
+        sub.dataset.cat = cat.nombre;
+        h.appendChild(sub);
+        sec.appendChild(h);
+        items.forEach(it => {
+            const fila = el('div', 'sem-fila');
+            fila.appendChild(el('span', 'sem-nombre', it.nombre));
+            fila.appendChild(el('span', 'sem-cant', `${formatear(it.total)} ${it.unidad || ''}`.trim()));
+            const precio = el('label', 'sem-precio');
+            precio.appendChild(el('span', 'signo', '$'));
+            const inp = el('input', 'input-precio');
+            inp.type = 'text'; inp.inputMode = 'decimal'; inp.placeholder = '0.00';
+            inp.setAttribute('aria-label', `Precio de ${it.nombre} por ${it.unidad || 'unidad'}`);
+            const c0 = costoDe(cat.nombre, it);
+            inp.value = c0.estado === 'ok' ? c0.precio.toFixed(2) : '';
+            precio.appendChild(inp);
+            fila.appendChild(precio);
+            const subt = el('span', 'sem-sub', c0.estado === 'ok' ? dinero(c0.subtotal) : '—');
+            fila.appendChild(subt);
+            inp.onchange = () => {
+                let unidad = it.unidad;
+                if (!unidad) {   // sin unidad: se guarda como precio por unidad
+                    unidad = 'unid';
+                    const e = datos.lista[cat.nombre][it.nombre];
+                    e.unidad = unidad; it.unidad = unidad;
+                    A.guardarEntrada(cat.nombre, it.nombre);
+                }
+                fijarPrecio(cat.nombre, it.nombre, unidad, inp.value);
+                const c = costoDe(cat.nombre, it);
+                subt.textContent = c.estado === 'ok' ? dinero(c.subtotal) : '—';
+                actualizarTotalesSemana();
+                pedirRender();
+            };
+            sec.appendChild(fila);
+        });
+        cont.appendChild(sec);
+    });
+    actualizarTotalesSemana();
+}
+function actualizarTotalesSemana() {
+    document.querySelectorAll('.sem-cat-total').forEach(x => {
+        const t = totalesCategoria(x.dataset.cat);
+        x.textContent = dinero(t.total) + (t.sin ? ` · ${t.sin} sin $` : '');
+    });
+    const g = totalGeneral();
+    $('semana-total').textContent = `💰 Total de la compra: ${dinero(g.total)}` + (g.sin ? ` · ${g.sin} sin precio` : '');
+}
 $('btnSemanaCancelar').onclick = cerrarModalSemana;
 $('modalSemana').onclick = e => { if (e.target.id === 'modalSemana') cerrarModalSemana(); };
 $('btnSemanaWhatsApp').onclick = () => elegirContacto(textoLista(), '📱 ¿A quién le envías la lista final?');
@@ -1078,8 +1295,10 @@ $('btnSemanaCerrar').onclick = function () {
     confirmarDosToques(this, '⚠️ Toca otra vez para cerrar', async () => {
         const texto = textoLista();
         const total = (datos.catalogo || []).reduce((n, c) => n + itemsDe(c.nombre).length, 0);
+        const g = totalGeneral();
         try {
-            await A.guardarHistorial({ texto, total, inicio: datos.listaInicio || null });
+            await A.guardarHistorial({ texto, total, inicio: datos.listaInicio || null,
+                gasto: g.total, sinPrecio: g.sin, porCategoria: g.porCategoria });
         } catch (e) { aviso('No se pudo guardar en el historial. Revisa el internet.'); return; }
         datos.lista = {};
         A.borrarLista();

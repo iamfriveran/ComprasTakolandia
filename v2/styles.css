@@ -143,7 +143,8 @@ main { max-width: 1200px; margin: 0 auto; padding: 16px; }
     grid-template-areas:
         "nombre nombre nombre quitar"
         "hay comprar unidad unidad"
-        "quien quien quien quien";
+        "quien quien quien quien"
+        "costo costo costo costo";
     align-items: end;
     gap: 6px 8px;
     padding: 8px 10px;
@@ -541,3 +542,43 @@ body.con-firebase .ayuda-local { display: none; }
 .btn-ver { min-height: 36px; padding: 6px 14px; }
 #modalEnviar { z-index: 55; }
 #modalSemana .modal-acciones { flex-wrap: wrap; }
+
+/* ===== Precios ===== */
+.badge.dinero { background: #E3F6EA; color: #137A3E; }
+.badge.sin-precio { background: #FFF6DA; color: #8A5A00; }
+.item-costo { grid-area: costo; font-size: .85rem; color: var(--gris); }
+.item-costo.ok { color: #137A3E; }
+.item-costo.ok b { font-size: .95rem; }
+.item-costo.sin-unidad, .item-costo.otra-unidad { color: #8A5A00; }
+.inv-item { grid-template-columns: 1fr auto auto; }
+.inv-precios { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: -2px; }
+.chip-precio { font-size: .76rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: #E3F6EA; color: #137A3E; }
+.chip-precio.vacio { background: #F1EEF6; color: var(--gris); font-weight: 600; }
+.btn-precio { min-height: 0; padding: 3px 10px; font-size: .78rem; background: #fff; color: var(--morado); border: 1px solid var(--morado); }
+.btn-precio.activo { background: var(--morado); color: #fff; }
+.editor-precios { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 6px; padding: 8px; background: #F7F4FC; border-radius: 10px; }
+.fila-precio { display: flex; align-items: center; gap: 6px; }
+.fila-precio-u { min-width: 86px; font-size: .85rem; font-weight: 600; color: var(--morado); }
+.fila-precio .unidad { height: 34px; }
+.signo { font-weight: 700; color: var(--gris); }
+.input-precio { width: 80px; height: 34px; padding: 0 8px; font: inherit; font-weight: 700; border: 1px solid var(--borde); border-radius: 8px; text-align: right; }
+.fila-precio .btn-rechazar { min-height: 34px; }
+.fila-precio .btn-mini { min-height: 34px; padding: 4px 12px; }
+.resumen-dinero { margin-top: 6px; font-size: 1.05rem; }
+.resumen-dinero strong { color: #137A3E; }
+#resumen-sinprecio { font-size: .85rem; color: var(--gris); }
+
+/* Cierre de semana con precios */
+.semana-detalle { flex: 1; overflow-y: auto; margin: 10px 0; }
+.sem-cat { margin-bottom: 10px; }
+.sem-cat-titulo { display: flex; justify-content: space-between; font-weight: 800; color: var(--morado); padding: 4px 0; border-bottom: 2px solid var(--borde); }
+.sem-cat-total { color: #137A3E; }
+.sem-fila { display: grid; grid-template-columns: 1fr auto auto 64px; gap: 6px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--borde); font-size: .9rem; }
+.sem-nombre { font-weight: 600; overflow-wrap: anywhere; }
+.sem-cant { color: var(--gris); white-space: nowrap; }
+.sem-precio { display: flex; align-items: center; gap: 2px; }
+.sem-precio .input-precio { width: 68px; }
+.sem-sub { text-align: right; font-weight: 700; color: #137A3E; }
+.semana-total { font-size: 1.1rem; font-weight: 800; color: #137A3E; text-align: right; margin-bottom: 8px; }
+
+.version { font-size: .75rem; opacity: .7; margin-top: 4px; }

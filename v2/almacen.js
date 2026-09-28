@@ -19,7 +19,8 @@ export const configurado = Boolean(firebaseConfig.apiKey) && !/^PEGA/.test(fireb
 //   solicitudes: [{ id, tipo, categoria, nombre, emoji, por, telefono, fecha }]
 export const datos = {
     catalogo: null, eliminados: [], stock: {}, lista: {}, listaInicio: null, habitual: null,
-    habituales: {}, historial: [], usuarios: [], solicitudes: []
+    habituales: {}, historial: [], usuarios: [], solicitudes: [],
+    precios: {}   // { Cat: { Prod: { unidad: { precio, fecha, por } } } }  ← solo el admin los cambia
 };
 
 // Sesión actual: { tipo: 'admin' | 'usuario', nombre, telefono, area }
@@ -133,8 +134,8 @@ function datosLocales() {
 
 function guardarLocal() {
     if (sesion) datos.habituales[miClave()] = datos.habitual;
-    const { catalogo, eliminados, stock, lista, listaInicio, habituales, historial, usuarios, solicitudes } = datos;
-    escribirLS(CLAVE_LOCAL, { catalogo, eliminados, stock, lista, listaInicio, habituales, historial, usuarios, solicitudes });
+    const { catalogo, eliminados, stock, lista, listaInicio, habituales, historial, usuarios, solicitudes, precios } = datos;
+    escribirLS(CLAVE_LOCAL, { catalogo, eliminados, stock, lista, listaInicio, habituales, historial, usuarios, solicitudes, precios });
 }
 
 // =====================================================
@@ -150,6 +151,7 @@ export async function iniciar(callbacks) {
         datos.usuarios = datos.usuarios || [];
         datos.solicitudes = datos.solicitudes || [];
         datos.historial = datos.historial || [];
+        datos.precios = datos.precios || {};
         datos.habituales = local.habituales || {};
         const s = leerLS(CLAVE_SESION_LOCAL);
         if (s && s.tipo === 'admin') sesion = s;
@@ -190,7 +192,7 @@ export async function iniciar(callbacks) {
         const ref = nombre => fs.doc(db, ...R, 'datos', nombre);
         fb = {
             auth, au, fs, db,
-            refs: { catalogo: ref('catalogo'), stock: ref('stock'), lista: ref('lista') },
+            refs: { catalogo: ref('catalogo'), stock: ref('stock'), lista: ref('lista'), precios: ref('precios') },
             habitualDe: clave => ref('habitual_' + clave),
             historial: fs.collection(db, ...R, 'historial'),
             usuarios: fs.collection(db, ...R, 'usuarios'),
@@ -360,6 +362,9 @@ function suscribir() {
         avisar.alCambiar();
     }, errorLectura));
 
+    desuscribir.push(fs.onSnapshot(refs.precios, snap => {
+        datos.precios = snap.data() || {}; notificar();
+    }, errorLectura));
     desuscribir.push(fs.onSnapshot(refs.stock, snap => {
         datos.stock = snap.data() || {}; notificar();
     }, errorLectura));
@@ -420,6 +425,17 @@ export function guardarStock(cat, prod) {
     const v = (datos.stock[cat] || {})[prod];
     escribir('stock', { [cat]: { [prod]: v ? { hay: v.hay, fecha: v.fecha, por: v.por || '' } : borrar() } });
 }
+// ----- Precios (solo administrador) -----
+export function guardarPrecio(cat, prod, unidad) {
+    if (!esAdmin() || !unidad) return;
+    const v = ((datos.precios[cat] || {})[prod] || {})[unidad];
+    escribir('precios', { [cat]: { [prod]: { [unidad]: v ? { precio: v.precio, fecha: v.fecha, por: v.por || '' } : borrar() } } });
+}
+export function borrarPrecios(cat, prod) {
+    if (!esAdmin()) return;
+    escribir('precios', prod ? { [cat]: { [prod]: borrar() } } : { [cat]: borrar() });
+}
+
 export function borrarStockCategoria(cat) {
     escribir('stock', { [cat]: borrar() });
 }

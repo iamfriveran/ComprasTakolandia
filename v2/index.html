@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#4A2B8C">
     <title>Compras Takolandia - Selección de Productos</title>
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=20260928">
 </head>
 <body>
     <header>
@@ -42,6 +42,7 @@
             <button id="btnCargarHabitual" class="btn-amarillo">⭐ Cargar lista habitual</button>
             <button id="btnGuardarHabitual" class="btn-secondary">💾 Guardar como habitual</button>
         </div>
+        <div class="acciones-habitual"><button id="btnPreciosTodos" class="btn-amarillo oculto">💲 Editar precios de todos</button></div>
         <p class="ayuda-inventario solo-inventario">
             Anota cuánto <b>hay</b> de cada producto. Todos los teléfonos lo ven al instante.
             Toca 🛒 para mandarlo a la lista de compras.
@@ -59,11 +60,13 @@
             <p id="resumen-areas"></p>
             <p>Esperando aprobación: <strong id="total-personalizados">0</strong></p>
             <p>Productos agotados: <strong id="total-agotados">0</strong></p>
+            <p class="resumen-dinero">💰 Total estimado de la compra: <strong id="total-dinero">$0.00</strong> <span id="resumen-sinprecio"></span></p>
         </div>
     </main>
 
     <footer>
         <p>&copy; 2026 Compras Takolandia - Gestión de Productos</p>
+        <p class="version">Versión 28-sep-2026 · con precios 💲</p>
     </footer>
 
     <!-- Inicio de sesión -->
@@ -128,10 +131,11 @@
     <div id="modalSemana" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="semana-titulo">
         <div class="modal-caja">
             <h3 id="semana-titulo">🧾 Lista final de la semana</h3>
-            <p class="ayuda">Revisa la lista, envíala por WhatsApp y luego cierra la semana.
+            <p class="ayuda">Revisa la lista y corrige los precios con lo que realmente pagaste (se actualizan en el inventario). Luego envíala por WhatsApp y cierra la semana.
                 Al cerrarla se guarda en el historial y la lista queda vacía para los pedidos de la próxima semana.
                 El stock no se borra.</p>
-            <pre id="semana-texto"></pre>
+            <div id="semana-detalle" class="semana-detalle"></div>
+            <p id="semana-total" class="semana-total"></p>
             <div class="modal-acciones">
                 <button id="btnSemanaWhatsApp" class="btn-primary">📱 WhatsApp</button>
                 <button id="btnSemanaCerrar" class="btn-peligro">✅ Cerrar semana</button>
@@ -142,6 +146,6 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <script type="module" src="script.js"></script>
+    <script type="module" src="script.js?v=20260928"></script>
 </body>
 </html>
