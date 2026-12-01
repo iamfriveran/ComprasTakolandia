@@ -4,8 +4,16 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="theme-color" content="#4A2B8C">
+    <!-- App instalable -->
+    <link rel="manifest" href="manifest.webmanifest">
+    <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="CompraFácil">
     <title>Compras Takolandia - Selección de Productos</title>
-    <link rel="stylesheet" href="styles.css?v=20260928">
+    <link rel="stylesheet" href="styles.css?v=20261130">
 </head>
 <body>
     <header>
@@ -16,6 +24,7 @@
             <h1>📋 Compras Takolandia</h1>
         </div>
         <p class="subtitle">Selección de Productos para la Semana</p>
+        <button id="btnInstalar" class="btn-instalar js-instalar oculto">📲 Instalar app</button>
         <div class="barra-sesion">
             <span id="estado-conexion" class="pastilla">Cargando…</span>
             <span id="usuario-actual" class="pastilla oculto"></span>
@@ -66,7 +75,7 @@
 
     <footer>
         <p>&copy; 2026 Compras Takolandia - Gestión de Productos</p>
-        <p class="version">Versión 28-sep-2026 · con precios 💲</p>
+        <p class="version">Versión 30-nov-2026 · instalable 📲</p>
     </footer>
 
     <!-- Inicio de sesión -->
@@ -101,6 +110,7 @@
             </form>
 
             <p id="loginError" class="login-error" role="alert"></p>
+            <button type="button" class="btn-instalar en-login js-instalar oculto">📲 Instalar CompraFácil en este celular</button>
         </div>
     </div>
 
@@ -146,6 +156,12 @@
 
     <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-    <script type="module" src="script.js?v=20260928"></script>
+    <script type="module" src="script.js?v=20261130"></script>
+    <script>
+        // App instalable: registra el service worker
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+        }
+    </script>
 </body>
 </html>

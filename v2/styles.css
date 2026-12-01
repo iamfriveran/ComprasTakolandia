@@ -582,3 +582,13 @@ body.con-firebase .ayuda-local { display: none; }
 .semana-total { font-size: 1.1rem; font-weight: 800; color: #137A3E; text-align: right; margin-bottom: 8px; }
 
 .version { font-size: .75rem; opacity: .7; margin-top: 4px; }
+
+/* ===== Instalar app ===== */
+.btn-instalar {
+    margin-top: 10px;
+    background: var(--amarillo); color: var(--texto);
+    padding: 8px 16px; min-height: 40px;
+    font-size: .9rem;
+}
+.btn-instalar.en-login { width: 100%; margin-top: 0; }
+@media (display-mode: standalone) { .btn-instalar { display: none !important; } }

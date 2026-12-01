@@ -1,7 +1,7 @@
 // =====================================================
 //  COMPRAFÁCIL · Compras Takolandia
 // =====================================================
-import * as A from './almacen.js?v=20260928';
+import * as A from './almacen.js?v=20261130';
 
 const datos = A.datos;
 
@@ -1447,4 +1447,40 @@ A.iniciar({
         p.textContent = textos[tipo] || tipo;
         p.dataset.tipo = tipo;
     },
+});
+
+// ----- Instalar como app -----
+// Android/computadora: Chrome avisa que se puede instalar y mostramos el botón.
+// iPhone: Safari no tiene ese aviso, así que mostramos cómo hacerlo a mano.
+let eventoInstalar = null;
+const esIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const yaInstalada = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const botonesInstalar = () => document.querySelectorAll('.js-instalar');
+const mostrarInstalar = si => botonesInstalar().forEach(b => b.classList.toggle('oculto', !si));
+
+window.addEventListener('beforeinstallprompt', e => {
+    e.preventDefault();
+    eventoInstalar = e;
+    mostrarInstalar(true);
+});
+window.addEventListener('appinstalled', () => {
+    eventoInstalar = null;
+    mostrarInstalar(false);
+    aviso('📲 ¡CompraFácil quedó instalada!');
+});
+if (esIOS && !yaInstalada()) mostrarInstalar(true);
+
+botonesInstalar().forEach(b => b.onclick = async () => {
+    if (eventoInstalar) {
+        eventoInstalar.prompt();
+        const { outcome } = await eventoInstalar.userChoice;
+        eventoInstalar = null;
+        if (outcome === 'accepted') mostrarInstalar(false);
+        return;
+    }
+    $('modal-titulo').textContent = '📲 Instalar CompraFácil';
+    $('modal-texto').textContent = esIOS
+        ? 'En iPhone (Safari):\n\n1. Toca el botón Compartir ⬆️ (abajo en la pantalla).\n2. Baja y toca "Agregar a inicio".\n3. Toca "Agregar".\n\nLa app aparecerá en tu pantalla con el logo de Takolandia.'
+        : 'En Chrome:\n\n1. Toca el menú ⋮ (arriba a la derecha).\n2. Toca "Instalar app" o "Agregar a pantalla principal".\n3. Confirma.\n\nLa app aparecerá en tu pantalla con el logo de Takolandia.';
+    $('modal').classList.remove('oculto');
 });
